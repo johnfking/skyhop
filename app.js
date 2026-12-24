@@ -41,14 +41,106 @@
     return minutes < 1 ? 'just now' : `${minutes} min ago`;
   };
 
-  const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const describe = (s) =>
     `${s.sender} → ${s.receiver} · ${s.band} ${s.mode}${s.snr === null ? '' : ` ${s.snr} dB`} · ` +
     `${Math.round(Spots.distanceKm(s.from, s.to))} km`;
-  const describeDx = (s) =>
-    `DX ${s.call} · ${s.khz.toFixed(1)} kHz ${s.mode} · by ${s.spotter}${s.note ? ` · ${s.note}` : ''}`;
-  const describePota = (s) =>
-    `POTA ${s.call} · ${s.reference} ${s.park} · ${s.khz} kHz ${s.mode} · by ${s.spotter}`;
+
+  // What the hover card shows: a heading and [label, value] rows.
+  function cardFor(item) {
+    if (item.kind === 'station') {
+      return {
+        title: item.call,
+        color: item.color,
+        rows: [
+          ['Grid', item.grid],
+          ['Hearing', item.hears.size ? [...item.hears].slice(0, 6).join(', ') : ''],
+          ['Heard by', item.heardBy.size ? [...item.heardBy].slice(0, 6).join(', ') : ''],
+        ],
+      };
+    }
+    if (item.kind === 'dx') {
+      return {
+        title: `DX  ${item.call}`,
+        color: '#ff5ce1',
+        rows: [
+          ['Frequency', `${item.khz.toFixed(1)} kHz`],
+          ['Band', `${item.band} ${item.mode}`],
+          ['Spotted by', item.spotter],
+          ['Note', item.note],
+          ['When', ago(item.time)],
+        ],
+      };
+    }
+    if (item.kind === 'pota') {
+      return {
+        title: `POTA  ${item.call}`,
+        color: '#7dff6b',
+        rows: [
+          ['Park', `${item.reference} ${item.park}`],
+          ['Frequency', `${item.khz} kHz`],
+          ['Band', `${item.band} ${item.mode}`],
+          ['Spotted by', item.spotter],
+          ['When', ago(item.time)],
+        ],
+      };
+    }
+    return {
+      title: `${item.sender} → ${item.receiver}`,
+      color: colorOf(item),
+      rows: [
+        ['Band', `${item.band} ${item.mode}`],
+        ['Signal', item.snr === null ? '' : `${item.snr} dB`],
+        ['Distance', `${Math.round(Spots.distanceKm(item.from, item.to)).toLocaleString()} km`],
+        ['Frequency', item.hz ? `${(item.hz / 1000).toFixed(1)} kHz` : ''],
+        ['Grids', `${item.senderGrid} → ${item.receiverGrid}`],
+        ['Heard', ago(item.time)],
+      ],
+    };
+  }
+
+  // A marker under the pointer wins over whatever is on the globe beneath it.
+  let markerHover = null;
+  let globeHover = null;
+  const pointer = { x: 0, y: 0 };
+
+  function placeTip() {
+    const tip = $('tip');
+    const left = Math.min(pointer.x + 14, window.innerWidth - tip.offsetWidth - 8);
+    let top = pointer.y + 14;
+    if (top + tip.offsetHeight > window.innerHeight - 8) top = pointer.y - tip.offsetHeight - 14;
+    tip.style.left = `${Math.max(8, left)}px`;
+    tip.style.top = `${Math.max(8, top)}px`;
+  }
+
+  function showTip() {
+    const item = markerHover || globeHover;
+    const tip = $('tip');
+    tip.hidden = !item;
+    if (!item) return;
+    const card = cardFor(item);
+    const title = document.createElement('h3');
+    title.textContent = card.title;
+    const list = document.createElement('dl');
+    for (const [label, value] of card.rows) {
+      if (!String(value).trim()) continue;
+      const term = document.createElement('dt');
+      const detail = document.createElement('dd');
+      term.textContent = label;
+      detail.textContent = value;
+      list.append(term, detail);
+    }
+    tip.style.setProperty('--c', card.color);
+    tip.replaceChildren(title, list);
+    placeTip();
+  }
+
+  for (const type of ['pointermove', 'pointerdown']) {
+    window.addEventListener(type, (event) => {
+      pointer.x = event.clientX;
+      pointer.y = event.clientY;
+      if (!$('tip').hidden) placeTip();
+    }, true);
+  }
 
   // The DOM element for a DX or POTA marker. Text goes in the title, never as HTML.
   function markerElement(spot) {
@@ -56,8 +148,49 @@
       spot.el = document.createElement('div');
       spot.el.append(document.createElement('i'));
       spot.el.className = `marker ${spot.kind}`;
+      const show = () => {
+        markerHover = spot;
+        showTip();
+      };
+      spot.el.addEventListener('pointerenter', show);
+      spot.el.addEventListener('click', show);
+      spot.el.addEventListener('pointerleave', () => {
+        markerHover = null;
+        showTip();
+      });
     }
     return spot.el;
+  }
+
+  function hoverGlobe(item) {
+    globeHover = item || null;
+    showTip();
+  }
+
+  // One dot per station, kept between redraws so hovering stays steady.
+  let stations = new Map();
+  function stationsFor(arcs, now, life) {
+    const next = new Map();
+    const station = (call, grid, at, spot) => {
+      let dot = next.get(call);
+      if (!dot) {
+        dot = stations.get(call) || { kind: 'station', call };
+        Object.assign(dot, { grid, lat: at.lat, lng: at.lng, time: 0, hears: new Set(), heardBy: new Set() });
+        next.set(call, dot);
+      }
+      if (spot.time >= dot.time) {
+        dot.time = spot.time;
+        dot.color = colorOf(spot);
+        dot.shade = faded(dot.color, Spots.opacity(now - spot.time, life));
+      }
+      return dot;
+    };
+    for (const s of arcs) {
+      station(s.sender, s.senderGrid, s.from, s).heardBy.add(s.receiver);
+      station(s.receiver, s.receiverGrid, s.to, s).hears.add(s.sender);
+    }
+    stations = next;
+    return [...next.values()];
   }
 
   let globe = null;
@@ -71,21 +204,27 @@
       .arcEndLat((s) => s.to.lat)
       .arcEndLng((s) => s.to.lng)
       .arcColor((s) => s.color)
-      .arcStroke(0.25)
+      .arcStroke(0.35)
       .arcAltitudeAutoScale(0.35)
       .arcDashLength(0.5)
       .arcDashGap(0.2)
       .arcDashAnimateTime(2500)
       .arcsTransitionDuration(0)
-      .arcLabel((s) => escapeHtml(`${describe(s)} · ${ago(s.time)}`))
+      .onArcHover(hoverGlobe)
+      .onArcClick(hoverGlobe)
+      .onPointHover(hoverGlobe)
+      .onPointClick(hoverGlobe)
+      .onGlobeClick(() => {
+        markerHover = null;
+        hoverGlobe(null);
+      })
       .htmlElement(markerElement)
       .htmlAltitude(0.008)
       .pointLat('lat')
       .pointLng('lng')
-      .pointColor('color')
+      .pointColor('shade')
       .pointAltitude(0.004)
-      .pointRadius(0.25)
-      .pointsMerge(true)
+      .pointRadius(0.4)
       .pointsTransitionDuration(0);
     globe.pointOfView({ lat: 30, lng: -40, altitude: 2.2 });
     const resize = () => globe.width(window.innerWidth).height(window.innerHeight);
@@ -136,12 +275,11 @@
   }
 
   // Newest first, limited to what the layer toggle, filters and search allow.
-  function markersFor(map, on, filter, life, describeSpot, now) {
+  function markersFor(map, on, filter, life, now) {
     if (!on) return [];
     const list = [...map.values()].filter(filter).sort((a, b) => b.time - a.time);
     for (const spot of list) {
       const el = markerElement(spot);
-      el.title = `${describeSpot(spot)} · ${ago(spot.time)}`;
       el.firstChild.style.opacity = Spots.opacity(now - spot.time, life);
     }
     return list;
@@ -160,18 +298,18 @@
     const arcs = shown.filter((s) => now - s.time < life).slice(-MAX_ARCS);
     for (const s of arcs) s.color = faded(colorOf(s), Spots.opacity(now - s.time, life));
 
-    const dx = markersFor(dxSpots, layers.dx, (s) => bandShown(s) && matchesSearch(s), DX_LIFE, describeDx, now);
-    const pota = markersFor(potaSpots, layers.pota, (s) => bandShown(s) && modeShown(s) && matchesSearch(s), POTA_LIFE, describePota, now);
+    const dx = markersFor(dxSpots, layers.dx, (s) => bandShown(s) && matchesSearch(s), DX_LIFE, now);
+    const pota = markersFor(potaSpots, layers.pota, (s) => bandShown(s) && modeShown(s) && matchesSearch(s), POTA_LIFE, now);
 
     if (globe) {
       globe.arcsData(arcs);
-      // Dots mark only the freshest lines.
-      globe.pointsData(arcs.filter((s) => now - s.time < MINUTE).flatMap((s) => [
-        { ...s.from, color: colorOf(s) },
-        { ...s.to, color: colorOf(s) },
-      ]));
+      globe.pointsData(stationsFor(arcs, now, life));
       globe.htmlElementsData([...dx, ...pota]);
     }
+
+    if (markerHover && !(markerHover.kind === 'dx' ? dx : pota).includes(markerHover)) markerHover = null;
+    if (globeHover && !(globeHover.kind === 'station' ? [...stations.values()] : arcs).includes(globeHover)) globeHover = null;
+    showTip();
 
     $('count').textContent = shown.length.toLocaleString();
     $('dxcount').textContent = dx.length;

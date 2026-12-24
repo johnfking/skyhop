@@ -46,3 +46,11 @@ footer { left: 16px; bottom: 10px; color: #8793a8; font-size: 11px; max-width: c
   #tabs button[aria-expanded="true"] { border-color: #ffd479; color: #ffd479; }
   footer { left: 8px; right: 8px; bottom: 6px; max-width: none; }
 }
+#tip { position: fixed; z-index: 10; pointer-events: none; width: max-content; max-width: min(340px, calc(100vw - 16px));
+  background: rgba(10, 15, 28, .97); border: 1px solid #34405e; border-top: 4px solid var(--c); border-radius: 10px;
+  padding: 12px 14px; box-shadow: 0 8px 28px rgba(0, 0, 0, .55); color: #eef3fc; }
+#tip[hidden] { display: none; }
+#tip h3 { font-size: 18px; margin-bottom: 8px; }
+#tip dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-size: 15px; }
+#tip dt { color: #8f9cb5; }
+#tip dd { margin: 0; overflow-wrap: anywhere; }
