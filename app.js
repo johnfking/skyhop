@@ -337,6 +337,21 @@
     layers[name] = $(`layer-${name}`).checked;
   }
 
+  // Phone layout: one menu open at a time, or none.
+  const tabs = [...document.querySelectorAll('#tabs button')];
+  function openPanel(name) {
+    for (const tab of tabs) {
+      const open = tab.dataset.panel === name;
+      tab.setAttribute('aria-expanded', String(open));
+      document.body.classList.toggle(`show-${tab.dataset.panel}`, open);
+    }
+  }
+  for (const tab of tabs) {
+    tab.onclick = () => openPanel(tab.getAttribute('aria-expanded') === 'true' ? '' : tab.dataset.panel);
+  }
+  // Touching the globe closes the menu.
+  $('globe').addEventListener('pointerdown', () => openPanel(''));
+
   function watch(text) {
     const parsed = Spots.parseSearch(text);
     $('query').classList.toggle('bad', !parsed);

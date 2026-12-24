@@ -27,13 +27,6 @@ ol, ul { list-style: none; padding: 0; }
 li { display: flex; justify-content: space-between; gap: 8px; }
 .feed li { font-size: 12px; border-left: 3px solid var(--c); padding-left: 6px; margin-bottom: 3px; }
 footer { left: 16px; bottom: 10px; color: #8793a8; font-size: 11px; max-width: calc(100vw - 300px); }
-@media (max-width: 760px) {
-  header p:not(#status) { display: none; }
-  #search { top: 78px; width: calc(100vw - 32px); }
-  #filters { top: 122px; width: calc(100vw - 32px); max-height: 24vh; }
-  #stats { top: auto; left: 16px; width: auto; height: 26vh; bottom: 48px; }
-  footer { max-width: calc(100vw - 32px); }
-}
 #globe { z-index: 0; }
 #filters label { display: block; }
 .marker { pointer-events: auto; padding: 3px; }
@@ -41,3 +34,15 @@ footer { left: 16px; bottom: 10px; color: #8793a8; font-size: 11px; max-width: c
 .marker i { display: block; border: 1px solid #fff; }
 .dx i, .key.dx { background: #ff5ce1; transform: rotate(45deg); }
 .pota i, .key.pota { background: #7dff6b; border-radius: 50%; }
+#tabs { display: none; }
+/* Phones, upright or sideways: menus stay closed until asked for. */
+@media (max-width: 760px), (max-height: 500px) {
+  header p:not(#status) { display: none; }
+  #search { top: 78px; width: calc(100vw - 32px); }
+  #filters, #stats { display: none; top: auto; left: 8px; right: 8px; bottom: 104px; width: auto; height: auto; max-height: calc(100vh - 230px); }
+  body.show-filters #filters, body.show-stats #stats { display: block; }
+  #tabs { display: flex; gap: 8px; position: fixed; z-index: 2; left: 8px; right: 8px; bottom: 54px; }
+  #tabs button { flex: 1; padding: 10px; background: rgba(16, 22, 37, .9); }
+  #tabs button[aria-expanded="true"] { border-color: #ffd479; color: #ffd479; }
+  footer { left: 8px; right: 8px; bottom: 6px; max-width: none; }
+}
