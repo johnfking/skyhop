@@ -2,6 +2,7 @@
 body { background: #05070d; color: #cfd8e8; font: 13px/1.45 system-ui, sans-serif; overflow: hidden; height: 100vh; }
 a { color: #7cc7ff; }
 #globe { position: fixed; inset: 0; }
+#globe canvas { filter: brightness(1.6); }
 header, aside, #search, footer { position: fixed; z-index: 2; }
 header { top: 14px; left: 16px; pointer-events: none; }
 h1 { font-size: 24px; letter-spacing: .12em; text-transform: uppercase; color: #ffd479; }
