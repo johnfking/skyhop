@@ -1,0 +1,35 @@
+* { box-sizing: border-box; margin: 0; }
+body { background: #05070d; color: #cfd8e8; font: 13px/1.45 system-ui, sans-serif; overflow: hidden; height: 100vh; }
+a { color: #7cc7ff; }
+#globe { position: fixed; inset: 0; }
+header, aside, #search, footer { position: fixed; z-index: 2; }
+header { top: 14px; left: 16px; pointer-events: none; }
+h1 { font-size: 24px; letter-spacing: .12em; text-transform: uppercase; color: #ffd479; }
+#status { color: #8793a8; }
+#search { top: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; width: min(420px, 40vw); }
+#query { flex: 1; min-width: 0; }
+input, select, button { font: inherit; color: inherit; background: #101625; border: 1px solid #27314a; border-radius: 8px; padding: 7px 10px; }
+button { cursor: pointer; }
+#query.bad { border-color: #ff6b6b; }
+aside { background: rgba(12, 17, 30, .85); border: 1px solid #1f2940; border-radius: 12px; padding: 12px; overflow: auto; }
+#filters { top: 96px; left: 16px; width: 210px; max-height: calc(100vh - 140px); }
+#stats { top: 16px; right: 16px; width: 250px; bottom: 44px; }
+h2 { font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #8793a8; margin: 10px 0 6px; }
+.chips { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 10px; }
+.chips button { padding: 3px 8px; border-left: 4px solid var(--c); }
+.chips button.off { opacity: .35; }
+#mode { width: 100%; margin: 4px 0 8px; }
+#pause { width: 100%; }
+#note { margin-top: 8px; color: #8793a8; }
+#count { font-size: 22px; color: #fff; }
+ol, ul { list-style: none; padding: 0; }
+li { display: flex; justify-content: space-between; gap: 8px; }
+#latest li { font-size: 12px; border-left: 3px solid var(--c); padding-left: 6px; margin-bottom: 3px; }
+footer { left: 16px; bottom: 10px; color: #8793a8; font-size: 11px; max-width: calc(100vw - 300px); }
+@media (max-width: 760px) {
+  header p:not(#status) { display: none; }
+  #search { top: 78px; width: calc(100vw - 32px); }
+  #filters { top: 122px; width: calc(100vw - 32px); max-height: 24vh; }
+  #stats { top: auto; left: 16px; width: auto; height: 26vh; bottom: 48px; }
+  footer { max-width: calc(100vw - 32px); }
+}
