@@ -26,7 +26,7 @@
     const value = String(text || '').trim().toUpperCase();
     if (!value) return { type: 'world', value: '' };
     if (/^[A-R]{2}\d{2}$/.test(value)) return { type: 'grid', value };
-    if (/^[A-Z0-9/]{3,15}$/.test(value) && /\d/.test(value) && /[A-Z]/.test(value)) {
+    if (/^[A-Z0-9/-]{3,15}$/.test(value) && /\d/.test(value) && /[A-Z]/.test(value)) {
       return { type: 'call', value };
     }
     return null;

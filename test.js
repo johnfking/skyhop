@@ -17,6 +17,10 @@ test('search parsing rejects wildcards', () => {
   for (const bad of ['#', '+', 'AB#1', 'HELLO', '12345']) assert.strictEqual(S.parseSearch(bad), null);
 });
 
+test('callsigns with a suffix can be searched', () => {
+  assert.strictEqual(S.parseSearch('K9TRV-2').type, 'call');
+});
+
 test('topics', () => {
   assert.deepStrictEqual(S.topicsFor(S.parseSearch('F/M0LTE')), [
     'pskr/filter/v2/+/+/F.M0LTE/#',

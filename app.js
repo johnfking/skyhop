@@ -41,9 +41,6 @@
     return minutes < 1 ? 'just now' : `${minutes} min ago`;
   };
 
-  const describe = (s) =>
-    `${s.sender} → ${s.receiver} · ${s.band} ${s.mode}${s.snr === null ? '' : ` ${s.snr} dB`} · ` +
-    `${Math.round(Spots.distanceKm(s.from, s.to))} km`;
 
   // What the hover card shows: a heading and [label, value] rows.
   function cardFor(item) {
@@ -245,13 +242,25 @@
     return true;
   }
 
-  function fillList(id, rows) {
+  function toNode(part) {
+    if (typeof part === 'string') return document.createTextNode(part);
+    const parsed = Spots.parseSearch(part.call);
+    if (!parsed || parsed.type !== 'call') return document.createTextNode(part.call);
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'call';
+    button.dataset.call = parsed.value;
+    button.textContent = part.call;
+    return button;
+  }
+
+  function fillList(id, rows, isCall) {
     $(id).replaceChildren(
       ...rows.map(([name, count]) => {
         const li = document.createElement('li');
         const left = document.createElement('span');
         const right = document.createElement('span');
-        left.textContent = name;
+        left.append(toNode(isCall ? { call: name } : name));
         right.textContent = count;
         li.append(left, right);
         return li;
@@ -259,16 +268,34 @@
     );
   }
 
-  function fillFeed(id, items, text, color) {
+  function fillFeed(id, items, parts, color) {
     $(id).replaceChildren(
       ...items.map((s) => {
         const li = document.createElement('li');
         li.style.setProperty('--c', color(s));
-        li.textContent = `${text(s)} · ${ago(s.time)}`;
+        li.append(...[...parts(s), ` · ${ago(s.time)}`].map(toNode));
         return li;
       })
     );
   }
+
+  // Lists are left alone while the pointer is on them, so rows do not move
+  // or get replaced in the middle of a click.
+  let listsHeld = false;
+  const stats = $('stats');
+  const hold = () => (listsHeld = true);
+  const release = () => (listsHeld = false);
+  stats.addEventListener('pointerenter', hold);
+  stats.addEventListener('pointerdown', hold);
+  stats.addEventListener('pointerleave', release);
+  stats.addEventListener('pointercancel', release);
+  stats.addEventListener('click', (event) => {
+    const button = event.target.closest('button.call');
+    if (!button) return;
+    release();
+    openPanel('');
+    watch(button.dataset.call);
+  });
 
   function prune(map, life, now) {
     for (const [key, spot] of map) if (now - spot.time >= life) map.delete(key);
@@ -314,19 +341,30 @@
     $('count').textContent = shown.length.toLocaleString();
     $('dxcount').textContent = dx.length;
     $('potacount').textContent = pota.length;
+    if (!listsHeld) fillPanel(shown, dx, pota);
+  }
+
+  const pathParts = (s) => [
+    { call: s.sender },
+    ' → ',
+    { call: s.receiver },
+    ` · ${s.band} ${s.mode}${s.snr === null ? '' : ` ${s.snr} dB`} · ${Math.round(Spots.distanceKm(s.from, s.to))} km`,
+  ];
+
+  function fillPanel(shown, dx, pota) {
     let far = null;
     let farKm = 0;
     for (const s of shown) {
       const km = Spots.distanceKm(s.from, s.to);
       if (km > farKm) [far, farKm] = [s, km];
     }
-    $('longest').textContent = far ? `Longest: ${describe(far)}` : '';
-    fillFeed('dxlist', dx.slice(0, 5), (s) => `${s.call} ${s.khz.toFixed(1)} kHz by ${s.spotter}`, () => '#ff5ce1');
-    fillFeed('potalist', pota.slice(0, 5), (s) => `${s.call} ${s.reference} ${s.khz} ${s.mode}`, () => '#7dff6b');
-    fillList('senders', Spots.top(shown, (s) => s.sender, 6));
-    fillList('receivers', Spots.top(shown, (s) => s.receiver, 6));
+    $('longest').replaceChildren(...(far ? ['Longest: ', ...pathParts(far)].map(toNode) : []));
+    fillFeed('dxlist', dx.slice(0, 5), (s) => [{ call: s.call }, ` ${s.khz.toFixed(1)} kHz by `, { call: s.spotter }], () => '#ff5ce1');
+    fillFeed('potalist', pota.slice(0, 5), (s) => [{ call: s.call }, ` ${s.reference} ${s.khz} ${s.mode}`], () => '#7dff6b');
+    fillList('senders', Spots.top(shown, (s) => s.sender, 6), true);
+    fillList('receivers', Spots.top(shown, (s) => s.receiver, 6), true);
     fillList('modes', Spots.top(shown, (s) => s.mode, 5));
-    fillFeed('latest', shown.slice(-8).reverse(), describe, colorOf);
+    fillFeed('latest', shown.slice(-8).reverse(), pathParts, colorOf);
   }
 
   for (const [band, color] of Object.entries(BANDS)) {
@@ -495,7 +533,12 @@
     $('query').classList.toggle('bad', !parsed);
     if (!parsed) return;
     search = parsed;
-    spots.clear();
+    for (const [key, spot] of spots) {
+      const match =
+        (parsed.type === 'call' && (spot.sender === parsed.value || spot.receiver === parsed.value)) ||
+        (parsed.type === 'grid' && [spot.senderGrid, spot.receiverGrid].some((g) => g.toUpperCase().startsWith(parsed.value)));
+      if (!match) spots.delete(key);
+    }
     $('query').value = parsed.value;
     $('note').textContent =
       parsed.type === 'world'

@@ -54,3 +54,7 @@ footer { left: 16px; bottom: 10px; color: #8793a8; font-size: 11px; max-width: c
 #tip dl { display: grid; grid-template-columns: auto 1fr; gap: 4px 14px; margin: 0; font-size: 15px; }
 #tip dt { color: #8f9cb5; }
 #tip dd { margin: 0; overflow-wrap: anywhere; }
+button.call { background: none; border: 0; padding: 0; color: inherit; font: inherit; border-radius: 3px; text-decoration: underline dotted #6c7a99; text-underline-offset: 3px; }
+button.call:hover, button.call:focus-visible { color: #ffd479; text-decoration-color: #ffd479; }
+@media (max-width: 760px), (max-height: 500px) { #stats li { padding-top: 3px; padding-bottom: 3px; } }
+.feed li { display: block; }
