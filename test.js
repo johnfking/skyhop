@@ -72,3 +72,13 @@ test('opacity falls with age', () => {
   assert.strictEqual(S.opacity(0, 100), 1);
   assert.ok(Math.abs(S.opacity(500, 100) - 0.15) < 1e-9);
 });
+
+test('direction switches', () => {
+  const call = S.parseSearch('A1A');
+  const only = (heardBy, hearing) => ({ heardBy, hearing });
+  assert.strictEqual(S.directionShown(call, 'A1A', 'IO91', 'B1B', 'JN58', only(true, false)), true);
+  assert.strictEqual(S.directionShown(call, 'A1A', 'IO91', 'B1B', 'JN58', only(false, true)), false);
+  assert.strictEqual(S.directionShown(call, 'B1B', 'JN58', 'A1A', 'IO91', only(false, true)), true);
+  assert.strictEqual(S.directionShown(S.parseSearch('JN58'), 'B1B', 'JN58ab', 'A1A', 'IO91', only(true, false)), true);
+  assert.strictEqual(S.directionShown(S.parseSearch(''), 'A1A', '', 'B1B', '', only(false, false)), true);
+});

@@ -6,7 +6,7 @@
   <title>Skyhop: live amateur radio activity</title>
   <meta name="description" content="Live PSK Reporter spots drawn as paths on a globe.">
   <link rel="icon" href="data:,">
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <div id="globe"></div>
@@ -28,6 +28,11 @@
     <label><input type="checkbox" id="layer-psk" checked> PSK lines</label>
     <label><input type="checkbox" id="layer-dx" checked> <i class="key dx"></i> DX cluster</label>
     <label><input type="checkbox" id="layer-pota" checked> <i class="key pota"></i> POTA</label>
+    <div id="direction" hidden>
+      <h2>Direction</h2>
+      <label><input type="checkbox" id="dir-heardby" checked> Heard by others</label>
+      <label><input type="checkbox" id="dir-hearing" checked> Hearing others</label>
+    </div>
     <h2>Bands</h2>
     <div id="bands" class="chips"></div>
     <label>Mode <select id="mode"><option value="">All</option></select></label>
@@ -59,7 +64,7 @@
 
   <script src="https://cdn.jsdelivr.net/npm/globe.gl@2.46.2/dist/globe.gl.min.js" integrity="sha384-1uolMBZ25k3zJcNwCLEv49+L+m2dZudqAzsoSAJfQTzDCSBxJzrMuZ2dkp/5JKiT" crossorigin="anonymous"></script>
   <script src="https://cdn.jsdelivr.net/npm/mqtt@5.18.1/dist/mqtt.min.js" integrity="sha384-gf4djWDygxMaQPbjYqXMQ5debULwSwvKASjpxbwePfeJXOWp/h4naSWT4LEX5FwM" crossorigin="anonymous"></script>
-  <script src="spots.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <script src="spots.js?v=7"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>

@@ -22,6 +22,7 @@
   const dxSpots = new Map();
   let potaSpots = new Map();
   const layers = { psk: true, dx: true, pota: true };
+  const directions = { heardBy: true, hearing: true };
   let paused = false;
   const hiddenBands = new Set();
   const modes = new Set();
@@ -236,6 +237,12 @@
   const bandShown = (spot) => !hiddenBands.has(bandKey(spot.band));
   const modeShown = (spot) => !$('mode').value || spot.mode === $('mode').value;
 
+  const pathDirection = (s) =>
+    Spots.directionShown(search, s.sender, s.senderGrid, s.receiver, s.receiverGrid, directions);
+  // For a marker, the spotted station is the sender and the spotter the receiver.
+  const markerDirection = (s) =>
+    Spots.directionShown(search, s.call, s.grid, s.spotter, '', directions);
+
   function matchesSearch(spot) {
     if (search.type === 'call') return spot.call === search.value || spot.spotter === search.value;
     if (search.type === 'grid') return spot.kind === 'pota' && spot.grid.toUpperCase() === search.value;
@@ -319,14 +326,14 @@
     prune(potaSpots, POTA_LIFE, now);
 
     const shown = layers.psk
-      ? [...spots.values()].filter((s) => bandShown(s) && modeShown(s)).sort((a, b) => a.time - b.time)
+      ? [...spots.values()].filter((s) => bandShown(s) && modeShown(s) && pathDirection(s)).sort((a, b) => a.time - b.time)
       : [];
     const life = arcLife();
     const arcs = shown.filter((s) => now - s.time < life).slice(-MAX_ARCS);
     for (const s of arcs) s.color = faded(colorOf(s), Spots.opacity(now - s.time, life));
 
-    const dx = markersFor(dxSpots, layers.dx, (s) => bandShown(s) && matchesSearch(s), DX_LIFE, now);
-    const pota = markersFor(potaSpots, layers.pota, (s) => bandShown(s) && modeShown(s) && matchesSearch(s), POTA_LIFE, now);
+    const dx = markersFor(dxSpots, layers.dx, (s) => bandShown(s) && matchesSearch(s) && markerDirection(s), DX_LIFE, now);
+    const pota = markersFor(potaSpots, layers.pota, (s) => bandShown(s) && modeShown(s) && matchesSearch(s) && markerDirection(s), POTA_LIFE, now);
 
     if (globe) {
       globe.arcsData(arcs);
@@ -528,6 +535,14 @@
   // Touching the globe closes the menu.
   $('globe').addEventListener('pointerdown', () => openPanel(''));
 
+  for (const [name, id] of [['heardBy', 'dir-heardby'], ['hearing', 'dir-hearing']]) {
+    $(id).onchange = () => {
+      directions[name] = $(id).checked;
+      render();
+    };
+    directions[name] = $(id).checked;
+  }
+
   function watch(text) {
     const parsed = Spots.parseSearch(text);
     $('query').classList.toggle('bad', !parsed);
@@ -540,6 +555,7 @@
       if (!match) spots.delete(key);
     }
     $('query').value = parsed.value;
+    $('direction').hidden = parsed.type === 'world';
     $('note').textContent =
       parsed.type === 'world'
         ? 'World view shows a random 1% of all PSK spots.'

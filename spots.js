@@ -132,6 +132,18 @@
     };
   }
 
+  // Whether a report passes the direction switches. "heardBy" is the watched
+  // station or grid being received; "hearing" is it doing the receiving.
+  // The world view has no watched station, so everything passes.
+  function directionShown(search, sender, senderGrid, receiver, receiverGrid, show) {
+    if (search.type === 'world') return true;
+    const matches = (call, grid) =>
+      search.type === 'call'
+        ? String(call || '').toUpperCase() === search.value
+        : String(grid || '').toUpperCase().startsWith(search.value);
+    return (show.heardBy && matches(sender, senderGrid)) || (show.hearing && matches(receiver, receiverGrid));
+  }
+
   // Complete STOMP frames in one WebSocket message.
   function stompFrames(data) {
     return String(data)
@@ -172,7 +184,7 @@
     return [...counts].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))).slice(0, limit);
   }
 
-  const api = { gridToLatLng, parseSearch, topicsFor, parseSpot, bandOf, parseDx, parsePota, stompFrames, opacity, distanceKm, top };
+  const api = { gridToLatLng, parseSearch, topicsFor, parseSpot, bandOf, parseDx, parsePota, stompFrames, directionShown, opacity, distanceKm, top };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Spots = api;
 })(this);
