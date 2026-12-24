@@ -23,6 +23,10 @@
   </form>
 
   <aside id="filters">
+    <h2>Layers</h2>
+    <label><input type="checkbox" id="layer-psk" checked> PSK lines</label>
+    <label><input type="checkbox" id="layer-dx" checked> <i class="key dx"></i> DX cluster</label>
+    <label><input type="checkbox" id="layer-pota" checked> <i class="key pota"></i> POTA</label>
     <h2>Bands</h2>
     <div id="bands" class="chips"></div>
     <label>Mode <select id="mode"><option value="">All</option></select></label>
@@ -33,15 +37,18 @@
   <aside id="stats">
     <p><b id="count">0</b> paths in the last <span id="window">15</span> min</p>
     <p id="longest"></p>
+    <h2>DX (<span id="dxcount">0</span>)</h2><ul id="dxlist" class="feed"></ul>
+    <h2>POTA (<span id="potacount">0</span>)</h2><ul id="potalist" class="feed"></ul>
     <h2>Most heard</h2><ol id="senders"></ol>
     <h2>Busiest receivers</h2><ol id="receivers"></ol>
     <h2>Modes</h2><ol id="modes"></ol>
-    <h2>Latest</h2><ul id="latest"></ul>
+    <h2>Latest</h2><ul id="latest" class="feed"></ul>
   </aside>
 
   <footer>
     Data from <a href="https://pskreporter.info">PSK Reporter</a> by Philip Gladstone.
     Live spots from <a href="https://mqtt.pskreporter.info">mqtt.pskreporter.info</a> by Tom Fanning M0LTE.
+    DX spots from <a href="https://ws.g7vrd.co.uk">ws.g7vrd.co.uk</a>. Park spots from <a href="https://pota.app">POTA</a>.
   </footer>
 
   <script src="https://cdn.jsdelivr.net/npm/globe.gl@2.46.2/dist/globe.gl.min.js" integrity="sha384-1uolMBZ25k3zJcNwCLEv49+L+m2dZudqAzsoSAJfQTzDCSBxJzrMuZ2dkp/5JKiT" crossorigin="anonymous"></script>

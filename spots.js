@@ -66,9 +66,91 @@
       mode: String(raw.md || '?'),
       snr: Number.isFinite(raw.rp) ? raw.rp : null,
       hz: Number(raw.f) || 0,
+      // When the signal was sent, or failing that when the receiver reported it.
+      time: (Number(raw.t_tx || raw.t) || 0) * 1000,
       from,
       to,
     };
+  }
+
+  const BAND_EDGES = [
+    ['160m', 1800, 2000], ['80m', 3500, 4000], ['60m', 5250, 5450], ['40m', 7000, 7300],
+    ['30m', 10100, 10150], ['20m', 14000, 14350], ['17m', 18068, 18168], ['15m', 21000, 21450],
+    ['12m', 24890, 24990], ['10m', 28000, 29700], ['6m', 50000, 54000], ['2m', 144000, 148000],
+  ];
+
+  function bandOf(khz) {
+    const hit = BAND_EDGES.find(([, low, high]) => khz >= low && khz <= high);
+    return hit ? hit[0] : 'other';
+  }
+
+  const isPlace = (lat, lng) =>
+    Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180;
+
+  // One G7VRD DX cluster message -> marker on the spotted station, or null.
+  function parseDx(body) {
+    let raw;
+    try {
+      raw = JSON.parse(body);
+    } catch {
+      return null;
+    }
+    const dx = raw && raw.remote;
+    if (!dx || !dx.callsign || !isPlace(dx.lat, dx.lon)) return null;
+    return {
+      kind: 'dx',
+      call: String(dx.callsign),
+      spotter: String((raw.source && raw.source.callsign) || '?'),
+      khz: (Number(raw.hz) || 0) / 1000,
+      band: String(raw.band || bandOf((Number(raw.hz) || 0) / 1000)),
+      mode: raw.mode ? String(raw.mode) : '',
+      note: String(raw.note || ''),
+      time: Date.parse(raw.ts) || 0,
+      lat: dx.lat,
+      lng: dx.lon,
+    };
+  }
+
+  // One entry of the POTA activator list -> marker on the park, or null.
+  function parsePota(raw) {
+    if (!raw || !raw.activator || raw.invalid || !isPlace(raw.latitude, raw.longitude)) return null;
+    const khz = Number(raw.frequency) || 0;
+    return {
+      kind: 'pota',
+      call: String(raw.activator),
+      spotter: String(raw.spotter || '?').replace(/-#$/, ''),
+      reference: String(raw.reference || ''),
+      park: String(raw.name || raw.parkName || ''),
+      grid: String(raw.grid4 || ''),
+      khz,
+      band: bandOf(khz),
+      mode: String(raw.mode || ''),
+      // The API gives UTC without a zone suffix.
+      time: Date.parse(`${raw.spotTime}Z`) || 0,
+      lat: raw.latitude,
+      lng: raw.longitude,
+    };
+  }
+
+  // Complete STOMP frames in one WebSocket message.
+  function stompFrames(data) {
+    return String(data)
+      .split('\0')
+      .map((part) => part.replace(/^[\r\n]+/, ''))
+      .filter(Boolean)
+      .map((part) => {
+        const gap = part.indexOf('\n\n');
+        return {
+          command: part.split('\n', 1)[0].trim(),
+          body: gap < 0 ? '' : part.slice(gap + 2),
+        };
+      });
+  }
+
+  // 1 when new, falling to 0.15 at the end of its life.
+  function opacity(age, life) {
+    const used = Math.min(1, Math.max(0, age / life));
+    return 1 - 0.85 * used;
   }
 
   // Great-circle distance in km.
@@ -90,7 +172,7 @@
     return [...counts].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]))).slice(0, limit);
   }
 
-  const api = { gridToLatLng, parseSearch, topicsFor, parseSpot, distanceKm, top };
+  const api = { gridToLatLng, parseSearch, topicsFor, parseSpot, bandOf, parseDx, parsePota, stompFrames, opacity, distanceKm, top };
   if (typeof module !== 'undefined') module.exports = api;
   else root.Spots = api;
 })(this);

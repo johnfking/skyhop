@@ -5,29 +5,60 @@
     '20m': '#26a69a', '17m': '#9ccc65', '15m': '#ffee58', '12m': '#ffa726', '10m': '#ff7043',
     '6m': '#ec407a', '2m': '#ffffff', other: '#90a4ae',
   };
-  const MAX_ARCS = 300;
+  const DX_URL = 'wss://ws.g7vrd.co.uk/dx/websocket';
+  const POTA_URL = 'https://api.pota.app/spot/activator';
+  const MINUTE = 60e3;
+  const MAX_ARCS = 600;
   const MAX_SPOTS = 20000;
+  const MAX_DX = 200;
+  const DX_LIFE = 15 * MINUTE;
+  const POTA_LIFE = 30 * MINUTE;
   const $ = (id) => document.getElementById(id);
 
   let search = { type: 'world', value: '' };
   let topics = [];
-  let spots = [];
-  let seen = new Set();
+  // One entry per pair and band (PSK), station and band (DX), activator and park (POTA).
+  const spots = new Map();
+  const dxSpots = new Map();
+  let potaSpots = new Map();
+  const layers = { psk: true, dx: true, pota: true };
   let paused = false;
-  let dirty = true;
   const hiddenBands = new Set();
   const modes = new Set();
 
   const bandKey = (band) => (band in BANDS ? band : 'other');
   const colorOf = (spot) => BANDS[bandKey(spot.band)];
-  // World paths fade quickly; a single station's paths are kept longer.
-  const arcLife = () => (search.type === 'world' ? 60e3 : 15 * 60e3);
-  const statsWindow = () => 15 * 60e3;
+  // World lines are dropped sooner; a single station's lines are kept longer.
+  const arcLife = () => (search.type === 'world' ? 5 : 15) * MINUTE;
+  const statsWindow = 15 * MINUTE;
+
+  const faded = (hex, alpha) => {
+    const n = parseInt(hex.slice(1), 16);
+    return `rgba(${n >> 16}, ${(n >> 8) & 255}, ${n & 255}, ${(Math.round(alpha * 20) / 20).toFixed(2)})`;
+  };
+  const ago = (time) => {
+    const minutes = Math.floor((Date.now() - time) / MINUTE);
+    return minutes < 1 ? 'just now' : `${minutes} min ago`;
+  };
 
   const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const describe = (s) =>
     `${s.sender} → ${s.receiver} · ${s.band} ${s.mode}${s.snr === null ? '' : ` ${s.snr} dB`} · ` +
     `${Math.round(Spots.distanceKm(s.from, s.to))} km`;
+  const describeDx = (s) =>
+    `DX ${s.call} · ${s.khz.toFixed(1)} kHz ${s.mode} · by ${s.spotter}${s.note ? ` · ${s.note}` : ''}`;
+  const describePota = (s) =>
+    `POTA ${s.call} · ${s.reference} ${s.park} · ${s.khz} kHz ${s.mode} · by ${s.spotter}`;
+
+  // The DOM element for a DX or POTA marker. Text goes in the title, never as HTML.
+  function markerElement(spot) {
+    if (!spot.el) {
+      spot.el = document.createElement('div');
+      spot.el.append(document.createElement('i'));
+      spot.el.className = `marker ${spot.kind}`;
+    }
+    return spot.el;
+  }
 
   let globe = null;
   try {
@@ -39,14 +70,16 @@
       .arcStartLng((s) => s.from.lng)
       .arcEndLat((s) => s.to.lat)
       .arcEndLng((s) => s.to.lng)
-      .arcColor(colorOf)
+      .arcColor((s) => s.color)
       .arcStroke(0.25)
       .arcAltitudeAutoScale(0.35)
       .arcDashLength(0.5)
       .arcDashGap(0.2)
       .arcDashAnimateTime(2500)
       .arcsTransitionDuration(0)
-      .arcLabel((s) => escapeHtml(describe(s)))
+      .arcLabel((s) => escapeHtml(`${describe(s)} · ${ago(s.time)}`))
+      .htmlElement(markerElement)
+      .htmlAltitude(0.008)
       .pointLat('lat')
       .pointLng('lng')
       .pointColor('color')
@@ -64,9 +97,13 @@
     console.error(err);
   }
 
-  function visible(spot) {
-    const mode = $('mode').value;
-    return !hiddenBands.has(bandKey(spot.band)) && (!mode || spot.mode === mode);
+  const bandShown = (spot) => !hiddenBands.has(bandKey(spot.band));
+  const modeShown = (spot) => !$('mode').value || spot.mode === $('mode').value;
+
+  function matchesSearch(spot) {
+    if (search.type === 'call') return spot.call === search.value || spot.spotter === search.value;
+    if (search.type === 'grid') return spot.kind === 'pota' && spot.grid.toUpperCase() === search.value;
+    return true;
   }
 
   function fillList(id, rows) {
@@ -83,23 +120,62 @@
     );
   }
 
+  function fillFeed(id, items, text, color) {
+    $(id).replaceChildren(
+      ...items.map((s) => {
+        const li = document.createElement('li');
+        li.style.setProperty('--c', color(s));
+        li.textContent = `${text(s)} · ${ago(s.time)}`;
+        return li;
+      })
+    );
+  }
+
+  function prune(map, life, now) {
+    for (const [key, spot] of map) if (now - spot.time >= life) map.delete(key);
+  }
+
+  // Newest first, limited to what the layer toggle, filters and search allow.
+  function markersFor(map, on, filter, life, describeSpot, now) {
+    if (!on) return [];
+    const list = [...map.values()].filter(filter).sort((a, b) => b.time - a.time);
+    for (const spot of list) {
+      const el = markerElement(spot);
+      el.title = `${describeSpot(spot)} · ${ago(spot.time)}`;
+      el.firstChild.style.opacity = Spots.opacity(now - spot.time, life);
+    }
+    return list;
+  }
+
   function render() {
     const now = Date.now();
-    const before = spots.length;
-    spots = spots.filter((s) => now - s.seenAt < statsWindow()).slice(-MAX_SPOTS);
-    if (spots.length !== before) seen = new Set(spots.map((s) => s.id));
+    prune(spots, statsWindow, now);
+    prune(dxSpots, DX_LIFE, now);
+    prune(potaSpots, POTA_LIFE, now);
 
-    const shown = spots.filter(visible);
-    const arcs = shown.filter((s) => now - s.seenAt < arcLife()).slice(-MAX_ARCS);
+    const shown = layers.psk
+      ? [...spots.values()].filter((s) => bandShown(s) && modeShown(s)).sort((a, b) => a.time - b.time)
+      : [];
+    const life = arcLife();
+    const arcs = shown.filter((s) => now - s.time < life).slice(-MAX_ARCS);
+    for (const s of arcs) s.color = faded(colorOf(s), Spots.opacity(now - s.time, life));
+
+    const dx = markersFor(dxSpots, layers.dx, (s) => bandShown(s) && matchesSearch(s), DX_LIFE, describeDx, now);
+    const pota = markersFor(potaSpots, layers.pota, (s) => bandShown(s) && modeShown(s) && matchesSearch(s), POTA_LIFE, describePota, now);
+
     if (globe) {
       globe.arcsData(arcs);
-      globe.pointsData(arcs.flatMap((s) => [
+      // Dots mark only the freshest lines.
+      globe.pointsData(arcs.filter((s) => now - s.time < MINUTE).flatMap((s) => [
         { ...s.from, color: colorOf(s) },
         { ...s.to, color: colorOf(s) },
       ]));
+      globe.htmlElementsData([...dx, ...pota]);
     }
 
     $('count').textContent = shown.length.toLocaleString();
+    $('dxcount').textContent = dx.length;
+    $('potacount').textContent = pota.length;
     let far = null;
     let farKm = 0;
     for (const s of shown) {
@@ -107,18 +183,12 @@
       if (km > farKm) [far, farKm] = [s, km];
     }
     $('longest').textContent = far ? `Longest: ${describe(far)}` : '';
+    fillFeed('dxlist', dx.slice(0, 5), (s) => `${s.call} ${s.khz.toFixed(1)} kHz by ${s.spotter}`, () => '#ff5ce1');
+    fillFeed('potalist', pota.slice(0, 5), (s) => `${s.call} ${s.reference} ${s.khz} ${s.mode}`, () => '#7dff6b');
     fillList('senders', Spots.top(shown, (s) => s.sender, 6));
     fillList('receivers', Spots.top(shown, (s) => s.receiver, 6));
     fillList('modes', Spots.top(shown, (s) => s.mode, 5));
-    $('latest').replaceChildren(
-      ...shown.slice(-8).reverse().map((s) => {
-        const li = document.createElement('li');
-        li.style.setProperty('--c', colorOf(s));
-        li.textContent = describe(s);
-        return li;
-      })
-    );
-    dirty = false;
+    fillFeed('latest', shown.slice(-8).reverse(), describe, colorOf);
   }
 
   for (const [band, color] of Object.entries(BANDS)) {
@@ -142,6 +212,14 @@
     $('pause').textContent = paused ? 'Resume' : 'Pause';
   };
 
+  function addMode(mode) {
+    if (mode && !modes.has(mode)) {
+      modes.add(mode);
+      $('mode').append(new Option(mode));
+    }
+  }
+
+  // PSK Reporter over MQTT.
   const client = mqtt.connect(BROKER, {
     clientId: `skyhop-web-${Math.random().toString(16).slice(2, 10)}`,
     keepalive: 60,
@@ -171,32 +249,107 @@
   client.on('message', (topic, payload) => {
     if (paused) return;
     const spot = Spots.parseSpot(payload.toString());
-    if (!spot || seen.has(spot.id)) return;
+    if (!spot) return;
     // Drop anything still arriving from the previous search.
     if (search.type === 'call' && spot.sender !== search.value && spot.receiver !== search.value) return;
     if (search.type === 'grid' && ![spot.senderGrid, spot.receiverGrid].some((g) => g.toUpperCase().startsWith(search.value))) return;
-    seen.add(spot.id);
-    spot.seenAt = Date.now();
-    spots.push(spot);
-    if (!modes.has(spot.mode)) {
-      modes.add(spot.mode);
-      $('mode').append(new Option(spot.mode));
-    }
-    dirty = true;
+    const now = Date.now();
+    spot.time = Math.min(spot.time || now, now);
+    if (now - spot.time >= statsWindow) return;
+    const key = `${spot.sender}|${spot.receiver}|${spot.band}`;
+    const old = spots.get(key);
+    if (!old) spots.set(key, spot);
+    else if (spot.time > old.time) Object.assign(old, spot);
+    if (spots.size > MAX_SPOTS) spots.delete(spots.keys().next().value);
+    addMode(spot.mode);
   });
+
+  // DX cluster spots: STOMP over a WebSocket.
+  let dxSocket = null;
+  let dxTimer = null;
+  let dxWait = 5000;
+
+  function openDx() {
+    clearTimeout(dxTimer);
+    const socket = new WebSocket(DX_URL);
+    dxSocket = socket;
+    socket.onopen = () => socket.send('CONNECT\naccept-version:1.2\nhost:ws.g7vrd.co.uk\nheart-beat:0,0\n\n\0');
+    socket.onmessage = (event) => {
+      for (const frame of Spots.stompFrames(event.data)) {
+        if (frame.command === 'CONNECTED') {
+          dxWait = 5000;
+          socket.send('SUBSCRIBE\nid:0\ndestination:/topic/spots/v1\n\n\0');
+        } else if (frame.command === 'MESSAGE' && !paused) {
+          const spot = Spots.parseDx(frame.body);
+          if (!spot) continue;
+          spot.time = Math.min(spot.time || Date.now(), Date.now());
+          const key = `${spot.call}|${spot.band}`;
+          if (dxSpots.has(key)) Object.assign(dxSpots.get(key), spot);
+          else dxSpots.set(key, spot);
+          if (dxSpots.size > MAX_DX) dxSpots.delete(dxSpots.keys().next().value);
+        }
+      }
+    };
+    socket.onclose = () => {
+      if (dxSocket !== socket || !layers.dx) return;
+      dxTimer = setTimeout(openDx, dxWait);
+      dxWait = Math.min(dxWait * 2, 120000);
+    };
+  }
+
+  function closeDx() {
+    clearTimeout(dxTimer);
+    const socket = dxSocket;
+    dxSocket = null;
+    if (socket) socket.close();
+  }
+
+  // POTA activators: polled once a minute while the tab is visible.
+  let potaFetched = 0;
+
+  async function loadPota() {
+    if (!layers.pota || paused || document.hidden || Date.now() - potaFetched < MINUTE) return;
+    potaFetched = Date.now();
+    try {
+      const response = await fetch(POTA_URL);
+      if (!response.ok) throw new Error(`POTA replied ${response.status}`);
+      const next = new Map();
+      for (const item of await response.json()) {
+        const spot = Spots.parsePota(item);
+        if (!spot) continue;
+        const key = `${spot.call}|${spot.reference}`;
+        next.set(key, potaSpots.has(key) ? Object.assign(potaSpots.get(key), spot) : spot);
+        addMode(spot.mode);
+      }
+      potaSpots = next;
+    } catch (err) {
+      console.error(err);
+    }
+  }
+
+  for (const name of Object.keys(layers)) {
+    $(`layer-${name}`).onchange = (event) => {
+      layers[name] = event.target.checked;
+      if (name === 'dx') layers.dx ? openDx() : closeDx();
+      if (name === 'pota') loadPota();
+      render();
+    };
+    layers[name] = $(`layer-${name}`).checked;
+  }
 
   function watch(text) {
     const parsed = Spots.parseSearch(text);
     $('query').classList.toggle('bad', !parsed);
     if (!parsed) return;
     search = parsed;
-    spots = [];
-    seen = new Set();
+    spots.clear();
     $('query').value = parsed.value;
     $('note').textContent =
       parsed.type === 'world'
-        ? 'World view shows a random 1% of all spots.'
-        : `Every new spot for ${parsed.value}. It can take a few minutes to fill.`;
+        ? 'World view shows a random 1% of all PSK spots.'
+        : parsed.type === 'call'
+          ? `Every new spot for ${parsed.value}. It can take a few minutes to fill.`
+          : `PSK and POTA spots in ${parsed.value}. DX spots have no grid, so they are hidden.`;
     history.replaceState(null, '', parsed.value ? `#${encodeURIComponent(parsed.value)}` : location.pathname);
     if (client.connected) subscribe();
     render();
@@ -215,9 +368,12 @@
   }
   watch(start);
   if (!Spots.parseSearch(start)) watch('');
+  if (layers.dx) openDx();
+  loadPota();
 
-  // Redraw at most once a second; also lets old paths expire.
+  // Redraw once a second; also dims and expires old lines.
   setInterval(() => {
+    loadPota();
     if (!paused) render();
   }, 1000);
 })();

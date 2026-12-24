@@ -36,3 +36,35 @@ test('spot parsing', () => {
 test('top counts', () => {
   assert.deepStrictEqual(S.top(['a', 'b', 'b'], (x) => x, 1), [['b', 2]]);
 });
+
+test('spot time prefers transmission time', () => {
+  const spot = S.parseSpot('{"sq":1,"t":200,"t_tx":100,"sc":"A1A","sl":"IO91","rc":"B1B","rl":"JN58"}');
+  assert.strictEqual(spot.time, 100000);
+});
+
+test('band from kHz', () => {
+  assert.strictEqual(S.bandOf(10121.5), '30m');
+  assert.strictEqual(S.bandOf(12345), 'other');
+});
+
+test('DX spot needs a position', () => {
+  const dx = S.parseDx('{"ts":"2026-12-24T21:57:12Z","source":{"callsign":"KD5UYZ"},"remote":{"callsign":"W1AW/1","lat":41.7,"lon":-71.9},"hz":14243000,"band":"20m","mode":null}');
+  assert.deepStrictEqual([dx.call, dx.spotter, dx.khz, dx.mode], ['W1AW/1', 'KD5UYZ', 14243, '']);
+  assert.strictEqual(S.parseDx('{"remote":{"callsign":"X1X","lat":null,"lon":null}}'), null);
+});
+
+test('POTA spot', () => {
+  const p = S.parsePota({ activator: 'KO4YIN', frequency: '18100', mode: 'FT8', reference: 'US-2987', spotter: 'NT6Q-#', spotTime: '2026-12-24T21:48:33', latitude: 26.18, longitude: -98.38 });
+  assert.deepStrictEqual([p.band, p.spotter, p.time], ['17m', 'NT6Q', Date.UTC(2026, 11, 24, 21, 48, 33)]);
+  assert.strictEqual(S.parsePota({ activator: 'A', invalid: true, latitude: 0, longitude: 0 }), null);
+});
+
+test('STOMP frames', () => {
+  assert.deepStrictEqual(S.stompFrames('MESSAGE\ndestination:/x\n\n{"a":1}\0'), [{ command: 'MESSAGE', body: '{"a":1}' }]);
+  assert.deepStrictEqual(S.stompFrames('\n'), []);
+});
+
+test('opacity falls with age', () => {
+  assert.strictEqual(S.opacity(0, 100), 1);
+  assert.ok(Math.abs(S.opacity(500, 100) - 0.15) < 1e-9);
+});
