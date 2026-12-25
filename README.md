@@ -6,7 +6,9 @@ Live amateur radio spots on a 3D globe: <https://johnfking.github.io/skyking/>
 - Search a callsign or four-character grid to see every new spot for it.
 - Filter by band and mode.
 - Layers for DX cluster spots and Parks on the Air activators, each with a toggle.
-- Lines and markers dim as the signal they report gets older.
+- A PSK line shows briefly when its report arrives (30 s in the world view, 90 s for a callsign or grid).
+  Station dots stay longer to show coverage (5 min, or 15 min for a search).
+- Lines, dots and markers dim as they age.
 
 Static page, no server, no build step. Test with `node --test`; serve locally with `python -m http.server`.
 

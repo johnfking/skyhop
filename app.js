@@ -29,8 +29,12 @@
 
   const bandKey = (band) => (band in BANDS ? band : 'other');
   const colorOf = (spot) => BANDS[bandKey(spot.band)];
-  // World lines are dropped sooner; a single station's lines are kept longer.
-  const arcLife = () => (search.type === 'world' ? 5 : 15) * MINUTE;
+  // A line is drawn briefly when its report arrives; the station dots stay on
+  // longer to show coverage. The busy world view keeps both for less time.
+  const lineLife = () => (search.type === 'world' ? 30e3 : 90e3);
+  const dotLife = () => (search.type === 'world' ? 5 : 15) * MINUTE;
+  // Reports older than this on arrival only get dots. Many arrive minutes late.
+  const LINE_MAX_AGE = 5 * MINUTE;
   const statsWindow = 15 * MINUTE;
 
   const faded = (hex, alpha) => {
@@ -167,7 +171,7 @@
 
   // One dot per station, kept between redraws so hovering stays steady.
   let stations = new Map();
-  function stationsFor(arcs, now, life) {
+  function stationsFor(covered, now, life) {
     const next = new Map();
     const station = (call, grid, at, spot) => {
       let dot = next.get(call);
@@ -183,7 +187,7 @@
       }
       return dot;
     };
-    for (const s of arcs) {
+    for (const s of covered) {
       station(s.sender, s.senderGrid, s.from, s).heardBy.add(s.receiver);
       station(s.receiver, s.receiverGrid, s.to, s).hears.add(s.sender);
     }
@@ -328,16 +332,18 @@
     const shown = layers.psk
       ? [...spots.values()].filter((s) => bandShown(s) && modeShown(s) && pathDirection(s)).sort((a, b) => a.time - b.time)
       : [];
-    const life = arcLife();
-    const arcs = shown.filter((s) => now - s.time < life).slice(-MAX_ARCS);
-    for (const s of arcs) s.color = faded(colorOf(s), Spots.opacity(now - s.time, life));
+    const life = dotLife();
+    const covered = shown.filter((s) => now - s.time < life).slice(-MAX_ARCS);
+    const drawn = lineLife();
+    const arcs = covered.filter((s) => now - s.seen < drawn && s.seen - s.time < LINE_MAX_AGE);
+    for (const s of arcs) s.color = faded(colorOf(s), Spots.opacity(now - s.seen, drawn));
 
     const dx = markersFor(dxSpots, layers.dx, (s) => bandShown(s) && matchesSearch(s) && markerDirection(s), DX_LIFE, now);
     const pota = markersFor(potaSpots, layers.pota, (s) => bandShown(s) && modeShown(s) && matchesSearch(s) && markerDirection(s), POTA_LIFE, now);
 
     if (globe) {
       globe.arcsData(arcs);
-      globe.pointsData(stationsFor(arcs, now, life));
+      globe.pointsData(stationsFor(covered, now, life));
       globe.htmlElementsData([...dx, ...pota]);
     }
 
@@ -439,6 +445,7 @@
     const now = Date.now();
     spot.time = Math.min(spot.time || now, now);
     if (now - spot.time >= statsWindow) return;
+    spot.seen = now;
     const key = `${spot.sender}|${spot.receiver}|${spot.band}`;
     const old = spots.get(key);
     if (!old) spots.set(key, spot);
