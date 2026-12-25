@@ -1,4 +1,4 @@
-# Skyhop
+# Skyking
 
 Live amateur radio spots on a 3D globe: <https://johnfking.github.io/skyhop/>
 

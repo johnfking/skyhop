@@ -404,7 +404,7 @@
 
   // PSK Reporter over MQTT.
   const client = mqtt.connect(BROKER, {
-    clientId: `skyhop-web-${Math.random().toString(16).slice(2, 10)}`,
+    clientId: `skyking-web-${Math.random().toString(16).slice(2, 10)}`,
     keepalive: 60,
     reconnectPeriod: 3000,
     resubscribe: false,
