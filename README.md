@@ -1,6 +1,6 @@
 # Skyking
 
-Live amateur radio spots on a 3D globe: <https://johnfking.github.io/skyhop/>
+Live amateur radio spots on a 3D globe: <https://johnfking.github.io/skyking/>
 
 - World view: a random 1% sample of all PSK Reporter spots.
 - Search a callsign or four-character grid to see every new spot for it.
