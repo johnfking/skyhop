@@ -8,7 +8,11 @@ header { top: 14px; left: 16px; pointer-events: none; }
 h1 { font-size: 24px; letter-spacing: .12em; text-transform: uppercase; color: #ffd479; }
 #status { color: #8793a8; }
 #search { top: 16px; left: 50%; transform: translateX(-50%); display: flex; gap: 6px; width: min(420px, 40vw); }
-#query { flex: 1; min-width: 0; }
+#search .field { flex: 1; min-width: 0; position: relative; display: flex; }
+#query { flex: 1; min-width: 0; padding-right: 34px; }
+#clear { position: absolute; top: 0; bottom: 0; right: 0; width: 34px; padding: 0; background: none; border: 0; font-size: 20px; line-height: 1; color: #8793a8; }
+#clear:hover, #clear:focus-visible { color: #ffd479; }
+#clear[hidden] { display: none; }
 input, select, button { font: inherit; color: inherit; background: #101625; border: 1px solid #27314a; border-radius: 8px; padding: 7px 10px; }
 button { cursor: pointer; }
 #query.bad { border-color: #ff6b6b; }

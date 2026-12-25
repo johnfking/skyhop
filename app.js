@@ -555,6 +555,7 @@
       if (!match) spots.delete(key);
     }
     $('query').value = parsed.value;
+    $('clear').hidden = !parsed.value;
     $('direction').hidden = parsed.type === 'world';
     $('note').textContent =
       parsed.type === 'world'
@@ -566,6 +567,19 @@
     if (client.connected) subscribe();
     render();
   }
+
+  $('query').oninput = () => {
+    $('clear').hidden = !$('query').value;
+    $('query').classList.remove('bad');
+  };
+
+  // Empties the box, and leaves a callsign or grid search for the world view.
+  $('clear').onclick = () => {
+    if (search.type !== 'world') watch('');
+    $('query').value = '';
+    $('query').oninput();
+    $('query').focus();
+  };
 
   $('search').onsubmit = (e) => {
     e.preventDefault();
